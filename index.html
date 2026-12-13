@@ -257,9 +257,10 @@
     var i = html.indexOf(marker);
     if (i < 0 || !code) return html;
     var s = html.lastIndexOf('<script>', i);
-    var e = html.indexOf('</script>', i);
+    var closeTag = '<\/script>';
+    var e = html.indexOf(closeTag, i);
     if (s < 0 || e < 0) return html;
-    return html.slice(0, s) + '<script>\n' + marker + '\n' + code + '\n</script>' + html.slice(e + 9);
+    return html.slice(0, s) + '<script>\n' + marker + '\n' + code + '\n' + closeTag + html.slice(e + closeTag.length);
   }
 
   // 进 Toy 容器时直接请求横屏 + 沉浸（和游戏里 mobile.js 做的一样），失败不影响加载
@@ -294,7 +295,7 @@
         else modData[file.replace('.js', '')] = text;
       });
 
-      var CACHE_NAME = 'timemc-payload-v5';
+      var CACHE_NAME = 'timemc-payload-v6';
       var cached = null, cache = null;
       try {
         cache = await caches.open(CACHE_NAME);
