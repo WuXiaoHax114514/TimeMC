@@ -245,6 +245,22 @@
     for (i = 0; i < parts.length; i++) { out.set(parts[i], off); off += parts[i].length; }
     return out;
   }
+  function bootMods() {
+    try {
+      var b = JSON.parse(sessionStorage.getItem('mcjs-mods-boot') || 'null');
+      if (!b) b = JSON.parse(localStorage.getItem('mcjs-mods-boot') || 'null');
+      if (b && b.req) b = b.req;
+      return b && Array.isArray(b.mods) ? b.mods : [];
+    } catch (e) { return []; }
+  }
+  function injectChunk(html, marker, code) {
+    var i = html.indexOf(marker);
+    if (i < 0 || !code) return html;
+    var s = html.lastIndexOf('<script>', i);
+    var e = html.indexOf('</script>', i);
+    if (s < 0 || e < 0) return html;
+    return html.slice(0, s) + '<script>\n' + marker + '\n' + code + '\n</script>' + html.slice(e + 9);
+  }
 
   // 进 Toy 容器时直接请求横屏 + 沉浸（和游戏里 mobile.js 做的一样），失败不影响加载
   try {
@@ -259,7 +275,26 @@
       return;
     }
     try {
-      var CACHE_NAME = 'timemc-payload-v4';
+      var wantMods = bootMods();
+      var modFiles = [];
+      wantMods.forEach(function (id) {
+        if (/^[a-z0-9_]{1,32}$/.test(id)) modFiles.push(id + '.js', id + '_code.js');
+      });
+      var modTexts = await Promise.all(modFiles.map(async function (file) {
+        try {
+          var r = await fetch('assets/mods/' + file, { cache: 'default' });
+          return r.ok ? await r.text() : '';
+        } catch (e) { return ''; }
+      }));
+      var modData = {}, modCode = {};
+      modFiles.forEach(function (file, i) {
+        var text = modTexts[i];
+        if (!text) return;
+        if (file.endsWith('_code.js')) modCode[file.replace('_code.js', '')] = text;
+        else modData[file.replace('.js', '')] = text;
+      });
+
+      var CACHE_NAME = 'timemc-payload-v5';
       var cached = null, cache = null;
       try {
         cache = await caches.open(CACHE_NAME);
@@ -327,6 +362,9 @@
       setPct(97);
       setPhase('正在进入世界…');
       var html = new TextDecoder('utf-8').decode(buf);
+      html = injectChunk(html, '/* ==== mods data ==== */', Object.keys(modData).map(function (k) { return modData[k]; }).join('\n'));
+      html = injectChunk(html, '/* ==== tconstruct bundle (inline) ==== */', modCode.tconstruct || '');
+      html = injectChunk(html, '/* ==== farmersdelight bundle (inline) ==== */', modCode.farmersdelight || '');
       if (html.indexOf('<html') < 0) throw new Error('页面数据格式不正确');
       setPct(100);
       clearTimeout(slowTimer);
